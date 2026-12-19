@@ -12,7 +12,7 @@ __id__ = "shareui_dkta_fixed"
 __name__ = "Don't kill the download! [fixed]"
 __description__ = "[fixed by @maxExteraPlugins] Continues downloading files in the background when exiting the chat."
 __author__ = "@itNotMax - @MaxExteraPlugins, original: @shareui"
-__version__ = "1.10.7"
+__version__ = "1.10.8"
 __icon__ = "MaxExteraPluginsStickers/27"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.2.10"
@@ -633,17 +633,29 @@ class ShareuiDktaFixed(BasePlugin):
         self.dex = Dex(ENTRY_CLASS)
 
     def on_plugin_load(self):
+        self._unloaded = False
         self._author_helper = AuthorChannelHelper(self, icon_sticker=globals().get("__icon__", "MaxExteraPluginsStickers/27"))
         self._author_helper.on_load()
-        try:
-            self.dex.load()
-            wake_enabled = bool(self.get_setting(WAKE_KEY, True))
-            self.dex.call("setWakeLockEnabled", wake_enabled)
-            self.dex.call("setEnabled", True)
-        except Exception as e:
-            log(f"[ShareuiDktaFixed] on_plugin_load dex error: {e}")
+
+        def _bg_load():
+            if getattr(self, "_unloaded", False):
+                return
+            try:
+                self.dex.load()
+                if getattr(self, "_unloaded", False):
+                    self.dex.call("setEnabled", False)
+                    self.dex.unload()
+                    return
+                wake_enabled = bool(self.get_setting(WAKE_KEY, True))
+                self.dex.call("setWakeLockEnabled", wake_enabled)
+                self.dex.call("setEnabled", True)
+            except Exception as e:
+                log(f"[ShareuiDktaFixed] on_plugin_load dex error: {e}")
+
+        threading.Thread(target=_bg_load, daemon=True, name="ShareuiDkta-init").start()
 
     def on_plugin_unload(self):
+        self._unloaded = True
         if hasattr(self, "_author_helper"):
             self._author_helper.on_unload()
         try:
